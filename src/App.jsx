@@ -15,6 +15,16 @@ import {
 } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import 'chartjs-adapter-date-fns';
+import {
+  TECHNICAL_INDICATORS,
+  MOCK_DATA,
+  UI_CONFIG,
+  APP_CONFIG,
+  STOCK_API,
+  GEMINI_API,
+  AI_PROMPTS,
+  DISCLAIMER
+} from './config/constants.js';
 
 ChartJS.register(
   CategoryScale,
@@ -85,7 +95,7 @@ const App = () => {
     return result;
   };
 
-  const calculateRSI = (data, period = 14) => {
+  const calculateRSI = (data, period = TECHNICAL_INDICATORS.RSI.PERIOD) => {
     if (data.length < period + 1) return null;
     
     const gains = [];
@@ -113,7 +123,7 @@ const App = () => {
     return result;
   };
 
-  const calculateMACD = (data, fastPeriod = 12, slowPeriod = 26, signalPeriod = 9) => {
+  const calculateMACD = (data, fastPeriod = TECHNICAL_INDICATORS.MACD.FAST_PERIOD, slowPeriod = TECHNICAL_INDICATORS.MACD.SLOW_PERIOD, signalPeriod = TECHNICAL_INDICATORS.MACD.SIGNAL_PERIOD) => {
     if (data.length < slowPeriod) return null;
     
     const fastEMA = calculateEMA(data, fastPeriod);
@@ -182,29 +192,11 @@ const App = () => {
   // AI Recommendation Function using Gemini API
   const getAIRecommendation = async (stockSymbol, indicators, latestPrice) => {
     try {
-      const prompt = `You are a seasoned financial analyst with decades of experience in stock market analysis. Please analyze the following technical data for ${stockSymbol} and provide a comprehensive recommendation.
+      const prompt = AI_PROMPTS.FINANCIAL_ANALYSIS(stockSymbol, latestPrice, indicators);
 
-CURRENT STOCK DATA:
-- Stock Symbol: ${stockSymbol}
-- Latest Price: $${latestPrice}
-- 50-day SMA: $${indicators.sma50?.[indicators.sma50.length - 1]?.value.toFixed(2) || 'N/A'}
-- 200-day SMA: $${indicators.sma200?.[indicators.sma200.length - 1]?.value.toFixed(2) || 'N/A'}
-- 14-day RSI: ${indicators.rsi?.[indicators.rsi.length - 1]?.value.toFixed(2) || 'N/A'}
-- MACD Line: ${indicators.macd?.macdLine[indicators.macd.macdLine.length - 1]?.value.toFixed(4) || 'N/A'}
-- MACD Signal: ${indicators.macd?.signalLine[indicators.macd.signalLine.length - 1]?.value.toFixed(4) || 'N/A'}
-- MACD Histogram: ${indicators.macd?.histogram[indicators.macd.histogram.length - 1]?.value.toFixed(4) || 'N/A'}
-
-Please provide:
-1. A clear recommendation: BUY, SELL, or HOLD
-2. Detailed explanation based on the technical indicators
-3. Suggested entry price range
-4. Recommended holding duration (short-term or long-term)
-5. Risk assessment and position sizing advice
-
-Format your response in a professional, concise manner suitable for investment decision-making.`;
-
-      // NOTE: Replace with your actual Gemini API key and endpoint
-      const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent?key=YOUR_GEMINI_API_KEY', {
+      const apiUrl = `${GEMINI_API.BASE_URL}/${GEMINI_API.MODEL}:${GEMINI_API.ENDPOINT}?key=${GEMINI_API.API_KEY}`;
+      
+      const response = await fetch(apiUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -219,40 +211,42 @@ Format your response in a professional, concise manner suitable for investment d
       });
 
       if (!response.ok) {
-        throw new Error(`Gemini API error: ${response.status}`);
+        throw new Error(`${APP_CONFIG.ERRORS.AI_RECOMMENDATION_FAILED}: ${response.status}`);
       }
 
       const data = await response.json();
-      return data.candidates?.[0]?.content?.parts?.[0]?.text || 'Unable to generate recommendation';
+      return data.candidates?.[0]?.content?.parts?.[0]?.text || APP_CONFIG.ERRORS.AI_RECOMMENDATION_FAILED;
     } catch (error) {
       console.error('AI Recommendation Error:', error);
-      return `Error generating AI recommendation: ${error.message}. Please replace YOUR_GEMINI_API_KEY with your actual Gemini API key.`;
+      if (GEMINI_API.API_KEY.includes('your-gemini-api-key')) {
+        return `${APP_CONFIG.ERRORS.API_KEY_MISSING} Please add your Gemini API key to the environment variables.`;
+      }
+      return `${APP_CONFIG.ERRORS.AI_RECOMMENDATION_FAILED}: ${error.message}`;
     }
   };
 
-  // NOTE: Replace with real API endpoint and add your API key
+  // Stock Data Fetching Function
   const fetchStockData = async (symbol) => {
     try {
-      const response = await fetch(`https://api.example.com/data?symbol=${symbol}`);
+      // NOTE: Replace with actual API call when you have a real stock data provider
+      const apiUrl = `${STOCK_API.BASE_URL}${STOCK_API.ENDPOINTS.STOCK_DATA}?symbol=${symbol}&apikey=${STOCK_API.API_KEY}`;
       
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+      // Uncomment this when you have a real API
+      // const response = await fetch(apiUrl);
+      // if (!response.ok) {
+      //   throw new Error(`HTTP error! status: ${response.status}`);
+      // }
+      // const data = await response.json();
       
-      const data = await response.json();
-      
-      // Expected data structure with OHLC, volume, and timestamp
-      // Replace this mock data with actual API response parsing
-      // Extended mock data for better technical indicator calculations
+      // Generate mock data for demonstration
       const mockData = [];
-      const basePrice = 150;
+      const { BASE_PRICE, DAYS_COUNT, MIN_VOLUME, MAX_VOLUME_ADDITION, PRICE_VARIATION, SINE_AMPLITUDE } = MOCK_DATA;
       const now = new Date();
       
-      // Generate 60 days of mock data for better indicator calculations
-      for (let i = 59; i >= 0; i--) {
+      for (let i = DAYS_COUNT - 1; i >= 0; i--) {
         const date = new Date(now.getTime() - (i * 86400000));
-        const randomFactor = (Math.random() - 0.5) * 0.1;
-        const price = basePrice * (1 + randomFactor + (Math.sin(i / 10) * 0.05));
+        const randomFactor = (Math.random() - 0.5) * PRICE_VARIATION;
+        const price = BASE_PRICE * (1 + randomFactor + (Math.sin(i / 10) * SINE_AMPLITUDE));
         
         mockData.push({
           timestamp: date.toISOString(),
@@ -260,7 +254,7 @@ Format your response in a professional, concise manner suitable for investment d
           high: price * (1 + Math.random() * 0.03),
           low: price * (1 - Math.random() * 0.03),
           close: price,
-          volume: Math.floor(1000000 + Math.random() * 500000)
+          volume: Math.floor(MIN_VOLUME + Math.random() * MAX_VOLUME_ADDITION)
         });
       }
       
@@ -269,7 +263,7 @@ Format your response in a professional, concise manner suitable for investment d
         data: mockData
       };
     } catch (err) {
-      throw new Error(`Failed to fetch stock data: ${err.message}`);
+      throw new Error(`${APP_CONFIG.ERRORS.STOCK_DATA_FETCH_FAILED}: ${err.message}`);
     }
   };
 
@@ -284,10 +278,10 @@ Format your response in a professional, concise manner suitable for investment d
       const data = await fetchStockData(stockSymbol);
       setStockData(data);
       
-      // Calculate technical indicators
-      const sma50 = calculateSMA(data.data, 50);
-      const sma200 = calculateSMA(data.data, 200);
-      const rsi = calculateRSI(data.data, 14);
+      // Calculate technical indicators using constants
+      const sma50 = calculateSMA(data.data, TECHNICAL_INDICATORS.SMA.SHORT_PERIOD);
+      const sma200 = calculateSMA(data.data, TECHNICAL_INDICATORS.SMA.LONG_PERIOD);
+      const rsi = calculateRSI(data.data, TECHNICAL_INDICATORS.RSI.PERIOD);
       const macd = calculateMACD(data.data);
       
       setTechnicalIndicators({
@@ -340,10 +334,10 @@ Format your response in a professional, concise manner suitable for investment d
           {/* Header */}
           <div className="text-center mb-12">
             <h1 className="text-4xl font-bold mb-4 bg-gradient-to-r from-blue-400 to-purple-600 bg-clip-text text-transparent">
-              Stock Advisor
+              {APP_CONFIG.NAME}
             </h1>
             <p className="text-gray-300 text-lg">
-              Personal Financial Advisor for Stock Market Technical Analysis
+              {APP_CONFIG.DESCRIPTION}
             </p>
             {userId && (
               <p className="text-gray-400 text-sm mt-2">
@@ -427,8 +421,8 @@ Format your response in a professional, concise manner suitable for investment d
                     {technicalIndicators.rsi ? technicalIndicators.rsi[technicalIndicators.rsi.length - 1]?.value.toFixed(2) : 'N/A'}
                   </p>
                   <p className="text-gray-400 text-sm mt-1">
-                    {technicalIndicators.rsi && technicalIndicators.rsi[technicalIndicators.rsi.length - 1]?.value > 70 ? 'Overbought' : 
-                     technicalIndicators.rsi && technicalIndicators.rsi[technicalIndicators.rsi.length - 1]?.value < 30 ? 'Oversold' : 'Neutral'}
+                    {technicalIndicators.rsi && technicalIndicators.rsi[technicalIndicators.rsi.length - 1]?.value > TECHNICAL_INDICATORS.RSI.OVERBOUGHT_THRESHOLD ? 'Overbought' : 
+                     technicalIndicators.rsi && technicalIndicators.rsi[technicalIndicators.rsi.length - 1]?.value < TECHNICAL_INDICATORS.RSI.OVERSOLD_THRESHOLD ? 'Oversold' : 'Neutral'}
                   </p>
                 </div>
                 
@@ -497,8 +491,8 @@ Format your response in a professional, concise manner suitable for investment d
                       {
                         label: `${stockData.symbol} Close Price`,
                         data: stockData.data.map(item => item.close),
-                        borderColor: 'rgb(59, 130, 246)',
-                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                        borderColor: UI_CONFIG.CHART.COLORS.CLOSE_PRICE,
+                        backgroundColor: UI_CONFIG.CHART.COLORS.CLOSE_PRICE_BG,
                         borderWidth: 2,
                         fill: true,
                         tension: 0.1,
@@ -514,14 +508,14 @@ Format your response in a professional, concise manner suitable for investment d
                             );
                             return smaPoint ? smaPoint.value : null;
                           }) : [],
-                        borderColor: 'rgb(34, 197, 94)',
+                        borderColor: UI_CONFIG.CHART.COLORS.SMA_50,
                         backgroundColor: 'transparent',
                         borderWidth: 2,
                         fill: false,
                         tension: 0.1,
                         pointRadius: 0,
                         pointHoverRadius: 4,
-                        borderDash: [5, 5],
+                        borderDash: UI_CONFIG.CHART.DASH_PATTERNS.SMA_50,
                       },
                       {
                         label: '200-day SMA',
@@ -532,14 +526,14 @@ Format your response in a professional, concise manner suitable for investment d
                             );
                             return smaPoint ? smaPoint.value : null;
                           }) : [],
-                        borderColor: 'rgb(239, 68, 68)',
+                        borderColor: UI_CONFIG.CHART.COLORS.SMA_200,
                         backgroundColor: 'transparent',
                         borderWidth: 2,
                         fill: false,
                         tension: 0.1,
                         pointRadius: 0,
                         pointHoverRadius: 4,
-                        borderDash: [10, 5],
+                        borderDash: UI_CONFIG.CHART.DASH_PATTERNS.SMA_200,
                       },
                     ],
                   }}
@@ -550,7 +544,7 @@ Format your response in a professional, concise manner suitable for investment d
                       legend: {
                         position: 'top',
                         labels: {
-                          color: 'rgb(156, 163, 175)',
+                          color: UI_CONFIG.CHART.COLORS.TEXT,
                           font: {
                             size: 12,
                           },
@@ -598,19 +592,19 @@ Format your response in a professional, concise manner suitable for investment d
                           }
                         },
                         grid: {
-                          color: 'rgba(75, 85, 99, 0.3)',
+                          color: UI_CONFIG.CHART.COLORS.GRID,
                         },
                         ticks: {
-                          color: 'rgb(156, 163, 175)',
+                          color: UI_CONFIG.CHART.COLORS.TEXT,
                           maxTicksLimit: 10,
                         },
                       },
                       y: {
                         grid: {
-                          color: 'rgba(75, 85, 99, 0.3)',
+                          color: UI_CONFIG.CHART.COLORS.GRID,
                         },
                         ticks: {
-                          color: 'rgb(156, 163, 175)',
+                          color: UI_CONFIG.CHART.COLORS.TEXT,
                           callback: function(value) {
                             return '$' + value.toFixed(2);
                           },
@@ -722,19 +716,19 @@ Format your response in a professional, concise manner suitable for investment d
                 </svg>
               </div>
               <div>
-                <h3 className="text-xl font-bold text-red-300 mb-4">IMPORTANT DISCLAIMER</h3>
+                <h3 className="text-xl font-bold text-red-300 mb-4">{DISCLAIMER.TITLE}</h3>
                 <div className="text-red-100 space-y-3 leading-relaxed">
                   <p className="font-semibold">
-                    The information, analysis, and recommendations provided by this Stock Advisor application are for informational and educational purposes only and do not constitute financial advice.
+                    {DISCLAIMER.CONTENT.MAIN}
                   </p>
                   <p>
-                    <strong>This is not investment advice.</strong> All stock market investments carry inherent risks, including the potential loss of principal. Past performance does not guarantee future results. The AI-generated recommendations are based on technical analysis algorithms and should not be considered as personalized investment advice.
+                    <strong>This is not investment advice.</strong> {DISCLAIMER.CONTENT.NOT_ADVICE}
                   </p>
                   <p>
-                    <strong>Always consult with a qualified financial advisor</strong> before making any investment decisions. Consider your individual financial situation, risk tolerance, and investment objectives. Do your own research and due diligence before investing in any security.
+                    <strong>Always consult with a qualified financial advisor</strong> {DISCLAIMER.CONTENT.CONSULT_ADVISOR}
                   </p>
                   <p className="text-sm font-medium bg-red-800/50 rounded-lg p-3 border border-red-600/30">
-                    By using this application, you acknowledge that you understand these risks and that any investment decisions are made at your own discretion and responsibility.
+                    {DISCLAIMER.CONTENT.ACKNOWLEDGMENT}
                   </p>
                 </div>
               </div>
