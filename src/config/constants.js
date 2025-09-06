@@ -20,15 +20,72 @@ export const FIREBASE_CONFIG = {
 // =============================================================================
 // API ENDPOINTS AND KEYS
 // =============================================================================
-// Stock Data API (Replace with your preferred stock data provider)
+// AlphaVantage Stock Data API
 export const STOCK_API = {
-  BASE_URL: import.meta.env.VITE_STOCK_API_BASE_URL || "https://api.example.com",
-  API_KEY: import.meta.env.VITE_STOCK_API_KEY || "your-stock-api-key-here",
-  ENDPOINTS: {
-    STOCK_DATA: "/data",
-    HISTORICAL: "/historical",
-    REALTIME: "/realtime"
-  }
+  BASE_URL: "https://www.alphavantage.co/query",
+  API_KEY: import.meta.env.VITE_STOCK_API_KEY || "demo",
+
+  // AlphaVantage API Functions
+  FUNCTIONS: {
+    // Current stock quote (latest price, volume, daily change)
+    GLOBAL_QUOTE: "GLOBAL_QUOTE",
+
+    // Historical daily data (OHLC raw data - FREE)
+    TIME_SERIES_DAILY: "TIME_SERIES_DAILY",
+
+    // Intraday data (real-time/near real-time updates)
+    TIME_SERIES_INTRADAY: "TIME_SERIES_INTRADAY",
+
+    // Symbol search for stock lookup/autocomplete
+    SYMBOL_SEARCH: "SYMBOL_SEARCH",
+
+    // Check if markets are open/closed
+    MARKET_STATUS: "MARKET_STATUS",
+
+    // Technical Indicators (optional - we calculate client-side)
+    TECHNICAL_INDICATORS: {
+      SMA: "SMA",
+      RSI: "RSI",
+      MACD: "MACD",
+      EMA: "EMA",
+    },
+  },
+
+  // Default parameters for each function
+  PARAMETERS: {
+    GLOBAL_QUOTE: {
+      function: "GLOBAL_QUOTE",
+      datatype: "json",
+    },
+    TIME_SERIES_DAILY: {
+      function: "TIME_SERIES_DAILY",
+      outputsize: "compact", // compact (100 days) or full (20+ years)
+      datatype: "json",
+    },
+    TIME_SERIES_INTRADAY: {
+      function: "TIME_SERIES_INTRADAY",
+      interval: "5min", // 1min, 5min, 15min, 30min, 60min
+      outputsize: "compact",
+      datatype: "json",
+    },
+    SYMBOL_SEARCH: {
+      function: "SYMBOL_SEARCH",
+      datatype: "json",
+    },
+    MARKET_STATUS: {
+      function: "MARKET_STATUS",
+    },
+  },
+
+  // Response data keys for parsing AlphaVantage responses
+  RESPONSE_KEYS: {
+    GLOBAL_QUOTE: "Global Quote",
+    TIME_SERIES_DAILY: "Time Series (Daily)",
+    TIME_SERIES_INTRADAY: "Time Series",
+    SYMBOL_SEARCH: "bestMatches",
+    MARKET_STATUS: "markets",
+    METADATA: "Meta Data",
+  },
 };
 
 // Google Gemini AI API

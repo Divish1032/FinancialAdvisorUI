@@ -244,46 +244,219 @@ const App = () => {
     }
   };
 
-  // Stock Data Fetching Function
+  // Stock Data Fetching Function - AlphaVantage Integration
   const fetchStockData = async (symbol) => {
     try {
-      // NOTE: Replace with actual API call when you have a real stock data provider
-      const apiUrl = `${STOCK_API.BASE_URL}${STOCK_API.ENDPOINTS.STOCK_DATA}?symbol=${symbol}&apikey=${STOCK_API.API_KEY}`;
+      // Use demo/mock data if API key is not configured
+      if (STOCK_API.API_KEY === 'demo') {
+        console.warn(
+          "Using demo data. Configure VITE_STOCK_API_KEY for real data."
+        );
+        return generateMockData(symbol);
+      }
+
+      // Build AlphaVantage API URL for historical daily data (FREE)
+      const params = new URLSearchParams({
+        ...STOCK_API.PARAMETERS.TIME_SERIES_DAILY,
+        symbol: symbol.toUpperCase(),
+        apikey: STOCK_API.API_KEY
+      });
+      const apiUrl = `${STOCK_API.BASE_URL}?${params}`;
       
-      // Uncomment this when you have a real API
-      // const response = await fetch(apiUrl);
-      // if (!response.ok) {
-      //   throw new Error(`HTTP error! status: ${response.status}`);
-      // }
-      // const data = await response.json();
+      console.log('Fetching from AlphaVantage:', apiUrl);
       
-      // Generate mock data for demonstration
-      const mockData = [];
-      const { BASE_PRICE, DAYS_COUNT, MIN_VOLUME, MAX_VOLUME_ADDITION, PRICE_VARIATION, SINE_AMPLITUDE } = MOCK_DATA;
-      const now = new Date();
+      const response = await fetch(apiUrl);
+      if (!response.ok) {
+        throw new Error(`AlphaVantage API error! status: ${response.status}`);
+      }
       
-      for (let i = DAYS_COUNT - 1; i >= 0; i--) {
-        const date = new Date(now.getTime() - (i * 86400000));
-        const randomFactor = (Math.random() - 0.5) * PRICE_VARIATION;
-        const price = BASE_PRICE * (1 + randomFactor + (Math.sin(i / 10) * SINE_AMPLITUDE));
-        
-        mockData.push({
-          timestamp: date.toISOString(),
-          open: price * (1 + (Math.random() - 0.5) * 0.02),
-          high: price * (1 + Math.random() * 0.03),
-          low: price * (1 - Math.random() * 0.03),
-          close: price,
-          volume: Math.floor(MIN_VOLUME + Math.random() * MAX_VOLUME_ADDITION)
-        });
+      const data = await response.json();
+      
+      // Check for API error messages
+      if (data['Error Message']) {
+        throw new Error(`AlphaVantage: ${data['Error Message']}`);
+      }
+      if (data['Information']) {
+        throw new Error(`AlphaVantage: ${data['Information']}`);
+      }
+      if (data['Note']) {
+        throw new Error(`AlphaVantage rate limit: ${data['Note']}`);
+      }
+      
+      // Parse AlphaVantage time series data
+      const timeSeriesKey = STOCK_API.RESPONSE_KEYS.TIME_SERIES_DAILY;
+      const timeSeries = data[timeSeriesKey];
+      
+      if (!timeSeries) {
+        console.error('AlphaVantage response:', data);
+        throw new Error('No time series data found in AlphaVantage response');
+      }
+      
+      // Convert AlphaVantage format to our expected format
+      const formattedData = Object.entries(timeSeries)
+        .map(([date, values]) => ({
+          timestamp: new Date(date).toISOString(),
+          open: parseFloat(values['1. open']),
+          high: parseFloat(values['2. high']),
+          low: parseFloat(values['3. low']),
+          close: parseFloat(values['4. close']),
+          volume: parseInt(values['5. volume'])
+        }))
+        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp)); // Sort chronologically
+      
+      return {
+        symbol: symbol.toUpperCase(),
+        data: formattedData,
+        source: 'AlphaVantage'
+      };
+      
+    } catch (err) {
+      console.error('fetchStockData error:', err);
+      
+      // Fallback to mock data on error
+      if (err.message.includes('rate limit') || err.message.includes('API calls per minute')) {
+        console.warn('Rate limited by AlphaVantage, falling back to mock data');
+        return generateMockData(symbol);
+      }
+      
+      throw new Error(`${APP_CONFIG.ERRORS.STOCK_DATA_FETCH_FAILED}: ${err.message}`);
+    }
+  };
+
+  // Helper function to generate mock data (fallback)
+  const generateMockData = (symbol) => {
+    const mockData = [];
+    const { BASE_PRICE, DAYS_COUNT, MIN_VOLUME, MAX_VOLUME_ADDITION, PRICE_VARIATION, SINE_AMPLITUDE } = MOCK_DATA;
+    const now = new Date();
+    
+    for (let i = DAYS_COUNT - 1; i >= 0; i--) {
+      const date = new Date(now.getTime() - (i * 86400000));
+      const randomFactor = (Math.random() - 0.5) * PRICE_VARIATION;
+      const price = BASE_PRICE * (1 + randomFactor + (Math.sin(i / 10) * SINE_AMPLITUDE));
+      
+      mockData.push({
+        timestamp: date.toISOString(),
+        open: price * (1 + (Math.random() - 0.5) * 0.02),
+        high: price * (1 + Math.random() * 0.03),
+        low: price * (1 - Math.random() * 0.03),
+        close: price,
+        volume: Math.floor(MIN_VOLUME + Math.random() * MAX_VOLUME_ADDITION)
+      });
+    }
+    
+    return {
+      symbol: symbol.toUpperCase(),
+      data: mockData,
+      source: 'Mock Data'
+    };
+  };
+
+  // Fetch current/real-time stock quote from AlphaVantage
+  const fetchCurrentQuote = async (symbol) => {
+    try {
+      if (STOCK_API.API_KEY === 'demo') {
+        // Return mock current price for demo
+        const mockData = generateMockData(symbol);
+        const latestData = mockData.data[mockData.data.length - 1];
+        return {
+          symbol: symbol.toUpperCase(),
+          price: latestData.close,
+          change: (latestData.close - latestData.open).toFixed(2),
+          changePercent: (((latestData.close - latestData.open) / latestData.open) * 100).toFixed(2),
+          volume: latestData.volume,
+          source: 'Mock Data'
+        };
+      }
+
+      const params = new URLSearchParams({
+        ...STOCK_API.PARAMETERS.GLOBAL_QUOTE,
+        symbol: symbol.toUpperCase(),
+        apikey: STOCK_API.API_KEY
+      });
+      const apiUrl = `${STOCK_API.BASE_URL}?${params}`;
+      
+      const response = await fetch(apiUrl);
+      if (!response.ok) {
+        throw new Error(`AlphaVantage quote API error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      
+      if (data['Error Message'] || data['Information'] || data['Note']) {
+        throw new Error('AlphaVantage quote API error or rate limit');
+      }
+      
+      const quote = data[STOCK_API.RESPONSE_KEYS.GLOBAL_QUOTE];
+      if (!quote) {
+        throw new Error('No quote data found in AlphaVantage response');
       }
       
       return {
-        symbol: symbol,
-        data: mockData
+        symbol: quote['01. symbol'],
+        price: parseFloat(quote['05. price']),
+        change: parseFloat(quote['09. change']),
+        changePercent: quote['10. change percent'].replace('%', ''),
+        volume: parseInt(quote['06. volume']),
+        lastTradingDay: quote['07. latest trading day'],
+        source: 'AlphaVantage'
       };
+      
     } catch (err) {
-      throw new Error(`${APP_CONFIG.ERRORS.STOCK_DATA_FETCH_FAILED}: ${err.message}`);
+      console.error('fetchCurrentQuote error:', err);
+      throw new Error(`Failed to fetch current quote: ${err.message}`);
     }
+  };
+
+  // Helper function to detect currency and format prices
+  const getCurrencyInfo = (symbol) => {
+    // Indian stock exchanges
+    if (symbol.includes('.NS') || symbol.includes('.BO') || symbol.includes('.BSE')) {
+      return { symbol: '₹', name: 'INR', isIndian: true };
+    }
+    // Default to USD
+    return { symbol: '$', name: 'USD', isIndian: false };
+  };
+
+  const formatPrice = (price, stockSymbol) => {
+    const currency = getCurrencyInfo(stockSymbol);
+    if (currency.isIndian) {
+      // Format Indian rupees with Indian numbering system (lakhs, crores)
+      return `₹${parseFloat(price).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    }
+    return `$${parseFloat(price).toFixed(2)}`;
+  };
+
+  // Helper function to convert basic markdown to JSX
+  const parseMarkdown = (text) => {
+    if (!text) return null;
+    
+    // Split text by lines to preserve structure
+    const lines = text.split('\n');
+    
+    return lines.map((line, index) => {
+      let formattedLine = line;
+      
+      // Convert **bold** to <strong>
+      formattedLine = formattedLine.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+      
+      // Convert *italic* to <em>
+      formattedLine = formattedLine.replace(/\*(.*?)\*/g, '<em>$1</em>');
+      
+      // Check if line starts with #, ##, ### for headers
+      if (line.startsWith('### ')) {
+        return <h4 key={index} className="text-lg font-semibold text-blue-300 mt-4 mb-2" dangerouslySetInnerHTML={{__html: formattedLine.replace('### ', '')}} />;
+      } else if (line.startsWith('## ')) {
+        return <h3 key={index} className="text-xl font-semibold text-blue-200 mt-4 mb-2" dangerouslySetInnerHTML={{__html: formattedLine.replace('## ', '')}} />;
+      } else if (line.startsWith('# ')) {
+        return <h2 key={index} className="text-2xl font-bold text-blue-100 mt-4 mb-3" dangerouslySetInnerHTML={{__html: formattedLine.replace('# ', '')}} />;
+      } else if (line.startsWith('* ') || line.startsWith('- ')) {
+        return <li key={index} className="text-gray-100 ml-4" dangerouslySetInnerHTML={{__html: formattedLine.replace(/^[*-] /, '')}} />;
+      } else if (line.trim() === '') {
+        return <br key={index} />;
+      } else {
+        return <p key={index} className="text-gray-100 mb-2" dangerouslySetInnerHTML={{__html: formattedLine}} />;
+      }
+    });
   };
 
   const handleAnalysis = async () => {
@@ -291,7 +464,8 @@ const App = () => {
     
     setIsLoading(true);
     setError(null);
-    setStockData(null);
+    setTechnicalIndicators(null);
+    setAiRecommendation(null);
     
     try {
       const data = await fetchStockData(stockSymbol);
@@ -419,7 +593,7 @@ const App = () => {
                 <div className="bg-gray-700/80 backdrop-blur-sm border border-gray-600/30 rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
                   <h4 className="text-blue-400 font-semibold mb-2">SMA 50</h4>
                   <p className="text-white text-2xl font-mono">
-                    ${technicalIndicators.sma50 ? technicalIndicators.sma50[technicalIndicators.sma50.length - 1]?.value.toFixed(2) : 'N/A'}
+                    ${technicalIndicators.sma50 ? formatPrice(technicalIndicators.sma50[technicalIndicators.sma50.length - 1]?.value, stockData.symbol) : 'N/A'}
                   </p>
                   <p className="text-gray-400 text-sm mt-1">50-day Simple Moving Average</p>
                 </div>
@@ -428,7 +602,7 @@ const App = () => {
                 <div className="bg-gray-700/80 backdrop-blur-sm border border-gray-600/30 rounded-xl p-6 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
                   <h4 className="text-purple-400 font-semibold mb-2">SMA 200</h4>
                   <p className="text-white text-2xl font-mono">
-                    ${technicalIndicators.sma200 ? technicalIndicators.sma200[technicalIndicators.sma200.length - 1]?.value.toFixed(2) : 'N/A'}
+                    ${technicalIndicators.sma200 ? formatPrice(technicalIndicators.sma200[technicalIndicators.sma200.length - 1]?.value, stockData.symbol) : 'N/A'}
                   </p>
                   <p className="text-gray-400 text-sm mt-1">200-day Simple Moving Average</p>
                 </div>
@@ -482,8 +656,8 @@ const App = () => {
                 </div>
               ) : (
                 <div className="bg-black/40 backdrop-blur-sm border border-blue-400/20 rounded-xl p-6 shadow-inner">
-                  <div className="text-gray-100 leading-relaxed whitespace-pre-line">
-                    {aiRecommendation}
+                  <div className="text-gray-100 leading-relaxed">
+                    {parseMarkdown(aiRecommendation)}
                   </div>
                   <div className="mt-4 pt-4 border-t border-blue-600">
                     <p className="text-blue-300 text-sm flex items-center gap-2">
@@ -499,7 +673,7 @@ const App = () => {
           )}
 
           {/* Stock Price Chart */}
-          {stockData && technicalIndicators && (
+          {stockData && (
             <div className="bg-gray-800/80 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-8 shadow-2xl mb-8">
               <h3 className="text-xl font-semibold text-white mb-6">Price Chart with Moving Averages - {stockData.symbol}</h3>
               <div className="h-96 relative">
@@ -520,7 +694,7 @@ const App = () => {
                       },
                       {
                         label: '50-day SMA',
-                        data: technicalIndicators.sma50 ? 
+                        data: technicalIndicators?.sma50 ? 
                           stockData.data.map((item, index) => {
                             const smaPoint = technicalIndicators.sma50.find(
                               sma => new Date(sma.timestamp).getTime() === new Date(item.timestamp).getTime()
@@ -538,7 +712,7 @@ const App = () => {
                       },
                       {
                         label: '200-day SMA',
-                        data: technicalIndicators.sma200 ? 
+                        data: technicalIndicators?.sma200 ? 
                           stockData.data.map((item, index) => {
                             const smaPoint = technicalIndicators.sma200.find(
                               sma => new Date(sma.timestamp).getTime() === new Date(item.timestamp).getTime()
@@ -584,7 +758,7 @@ const App = () => {
                           label: function(context) {
                             const label = context.dataset.label || '';
                             const value = context.parsed.y;
-                            return `${label}: $${value ? value.toFixed(2) : 'N/A'}`;
+                            return `${label}: ${value ? formatPrice(value, stockData.symbol) : 'N/A'}`;
                           },
                           title: function(context) {
                             return new Date(context[0].parsed.x).toLocaleDateString('en-US', {
@@ -625,7 +799,7 @@ const App = () => {
                         ticks: {
                           color: UI_CONFIG.CHART.COLORS.TEXT,
                           callback: function(value) {
-                            return '$' + value.toFixed(2);
+                            return formatPrice(value, stockData.symbol);
                           },
                         },
                       },
@@ -652,31 +826,11 @@ const App = () => {
             </div>
           )}
 
-          {/* Watchlist Placeholder */}
-          {!stockData && !error && (
-            <div className="bg-gray-800/60 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-8 shadow-2xl mb-8">
-              <h3 className="text-xl font-semibold text-white mb-6 flex items-center gap-3">
-                <svg className="w-6 h-6 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-                </svg>
-                Your Watchlist
-              </h3>
-              <div className="text-center py-8">
-                <div className="w-16 h-16 bg-gray-700/50 rounded-full mx-auto flex items-center justify-center mb-4">
-                  <svg className="w-8 h-8 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                  </svg>
-                </div>
-                <p className="text-gray-400 mb-2">No stocks in your watchlist yet</p>
-                <p className="text-gray-500 text-sm">Search for a stock above to get started with analysis</p>
-              </div>
-            </div>
-          )}
 
           {/* Main Dashboard Content */}
-          <div className="bg-gray-800/60 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-8 shadow-2xl min-h-96 mb-8">
-            <div className="text-center text-gray-400">
-              {!stockData && !error && (
+          {!stockData && !error && (
+            <div className="test bg-gray-800/60 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-8 shadow-2xl min-h-96 mb-8">
+              <div className="text-center text-gray-400">
                 <div className="mb-6">
                   <div className="w-24 h-24 bg-gray-700 rounded-full mx-auto flex items-center justify-center mb-4">
                     <svg className="w-12 h-12 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -690,10 +844,8 @@ const App = () => {
                     Enter a stock symbol above to get detailed technical analysis and insights
                   </p>
                 </div>
-              )}
               
-              {/* Dashboard Content */}
-              {!technicalIndicators && (
+                {/* Dashboard Content */}
                 <div>
                   <div className="text-center mb-8">
                     <h3 className="text-2xl font-semibold text-gray-300 mb-4">
@@ -722,9 +874,9 @@ const App = () => {
                     </div>
                   </div>
                 </div>
-              )}
+              </div>
             </div>
-          </div>
+          )}
           
           {/* Important Disclaimer */}
           <div className="bg-red-900/20 backdrop-blur-sm border-2 border-red-500/50 rounded-2xl p-8 shadow-2xl">
