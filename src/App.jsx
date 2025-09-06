@@ -47,6 +47,10 @@ const App = () => {
   const [technicalIndicators, setTechnicalIndicators] = useState(null);
   const [aiRecommendation, setAiRecommendation] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
+  const [searchTimeout, setSearchTimeout] = useState(null);
 
   // Initialize Firebase with error handling
   let app, auth, firestore;
@@ -351,6 +355,80 @@ const App = () => {
     };
   };
 
+  // Symbol Search Function for Autocomplete using AlphaVantage SYMBOL_SEARCH
+  const searchSymbols = async (keywords) => {
+    try {
+      if (!keywords || keywords.length < 2) {
+        setSuggestions([]);
+        setShowSuggestions(false);
+        return;
+      }
+
+      // Use demo suggestions if API key is not configured
+      if (STOCK_API.API_KEY === 'demo') {
+        const mockSuggestions = [
+          { symbol: 'AAPL', name: 'Apple Inc.', type: 'Equity', region: 'United States', currency: 'USD' },
+          { symbol: 'GOOGL', name: 'Alphabet Inc.', type: 'Equity', region: 'United States', currency: 'USD' },
+          { symbol: 'MSFT', name: 'Microsoft Corporation', type: 'Equity', region: 'United States', currency: 'USD' },
+          { symbol: 'TSLA', name: 'Tesla Inc.', type: 'Equity', region: 'United States', currency: 'USD' },
+          { symbol: 'AMZN', name: 'Amazon.com Inc.', type: 'Equity', region: 'United States', currency: 'USD' }
+        ].filter(stock => 
+          stock.symbol.toLowerCase().includes(keywords.toLowerCase()) || 
+          stock.name.toLowerCase().includes(keywords.toLowerCase())
+        );
+        setSuggestions(mockSuggestions.slice(0, 5));
+        setShowSuggestions(mockSuggestions.length > 0);
+        return;
+      }
+
+      // Build AlphaVantage SYMBOL_SEARCH API URL
+      const params = new URLSearchParams({
+        ...STOCK_API.PARAMETERS.SYMBOL_SEARCH,
+        keywords: keywords,
+        apikey: STOCK_API.API_KEY
+      });
+      const apiUrl = `${STOCK_API.BASE_URL}?${params}`;
+      
+      const response = await fetch(apiUrl);
+      if (!response.ok) {
+        throw new Error(`Symbol search API error! status: ${response.status}`);
+      }
+      
+      const data = await response.json();
+      
+      // Check for API error messages
+      if (data['Error Message'] || data['Information'] || data['Note']) {
+        console.warn('Symbol search API error or rate limit, using mock data');
+        const mockSuggestions = [
+          { symbol: 'AAPL', name: 'Apple Inc.', type: 'Equity', region: 'United States', currency: 'USD' },
+          { symbol: 'GOOGL', name: 'Alphabet Inc.', type: 'Equity', region: 'United States', currency: 'USD' },
+          { symbol: 'MSFT', name: 'Microsoft Corporation', type: 'Equity', region: 'United States', currency: 'USD' }
+        ];
+        setSuggestions(mockSuggestions);
+        setShowSuggestions(true);
+        return;
+      }
+      
+      // Parse AlphaVantage symbol search data
+      const matches = data[STOCK_API.RESPONSE_KEYS.SYMBOL_SEARCH] || [];
+      const formattedSuggestions = matches.slice(0, 5).map(match => ({
+        symbol: match['1. symbol'],
+        name: match['2. name'],
+        type: match['3. type'],
+        region: match['4. region'],
+        currency: match['8. currency']
+      }));
+      
+      setSuggestions(formattedSuggestions);
+      setShowSuggestions(formattedSuggestions.length > 0);
+      
+    } catch (err) {
+      console.error('Symbol search error:', err);
+      setSuggestions([]);
+      setShowSuggestions(false);
+    }
+  };
+
   // Fetch current/real-time stock quote from AlphaVantage
   const fetchCurrentQuote = async (symbol) => {
     try {
@@ -503,11 +581,96 @@ const App = () => {
     }
   };
 
-  const handleKeyPress = (e) => {
-    if (e.key === 'Enter') {
-      handleAnalysis();
+  // Handle input change with debounced search
+  const handleInputChange = (e) => {
+    const value = e.target.value.toUpperCase();
+    setStockSymbol(value);
+    setSelectedSuggestionIndex(-1);
+    
+    // Clear previous timeout
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+    
+    // Debounce search - wait 300ms after user stops typing
+    const newTimeout = setTimeout(() => {
+      searchSymbols(value);
+    }, 300);
+    
+    setSearchTimeout(newTimeout);
+  };
+
+  // Handle suggestion selection
+  const handleSuggestionSelect = async (suggestion) => {
+    setStockSymbol(suggestion.symbol);
+    setShowSuggestions(false);
+    setSuggestions([]);
+    setSelectedSuggestionIndex(-1);
+    
+    // Automatically perform search after selection
+    setIsLoading(true);
+    setError(null);
+    setTechnicalIndicators(null);
+    setAiRecommendation(null);
+    
+    try {
+      const data = await fetchStockData(suggestion.symbol);
+      setStockData(data);
+      
+      // Calculate technical indicators using constants
+      const sma50 = calculateSMA(data.data, TECHNICAL_INDICATORS.SMA.SHORT_PERIOD);
+      const sma200 = calculateSMA(data.data, TECHNICAL_INDICATORS.SMA.LONG_PERIOD);
+      const rsi = calculateRSI(data.data, TECHNICAL_INDICATORS.RSI.PERIOD);
+      const macd = calculateMACD(data.data);
+      
+      setTechnicalIndicators({
+        sma50,
+        sma200,
+        rsi,
+        macd
+      });
+      
+      // Get AI recommendation
+      setAiLoading(true);
+      const latestPrice = data.data[data.data.length - 1].close;
+      const recommendation = await getAIRecommendation(suggestion.symbol, {
+        sma50,
+        sma200,
+        rsi,
+        macd
+      }, latestPrice);
+      setAiRecommendation(recommendation);
+      setAiLoading(false);
+    } catch (err) {
+      setError(err.message);
+      setAiLoading(false);
+    } finally {
+      setIsLoading(false);
     }
   };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setSelectedSuggestionIndex(prev => 
+        prev < suggestions.length - 1 ? prev + 1 : prev
+      );
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setSelectedSuggestionIndex(prev => prev > 0 ? prev - 1 : -1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (selectedSuggestionIndex >= 0 && suggestions[selectedSuggestionIndex]) {
+        handleSuggestionSelect(suggestions[selectedSuggestionIndex]);
+      } else {
+        handleAnalysis();
+      }
+    } else if (e.key === 'Escape') {
+      setShowSuggestions(false);
+      setSelectedSuggestionIndex(-1);
+    }
+  };
+
 
   if (authLoading) {
     return (
@@ -540,17 +703,64 @@ const App = () => {
           </div>
 
           {/* Search Section */}
-          <div className="bg-gray-800/80 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-8 shadow-2xl mb-8">
+          <div className="bg-gray-800/80 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-8 shadow-2xl mb-8 relative z-10">
             <div className="flex flex-col sm:flex-row gap-4 items-center">
-              <div className="flex-1 w-full">
+              <div className="flex-1 w-full relative z-20">
                 <input
                   type="text"
                   value={stockSymbol}
-                  onChange={(e) => setStockSymbol(e.target.value.toUpperCase())}
-                  onKeyPress={handleKeyPress}
+                  onChange={handleInputChange}
+                  onKeyDown={handleKeyDown}
+                  onFocus={() => stockSymbol.length >= 2 && setShowSuggestions(suggestions.length > 0)}
+                  onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
                   placeholder="Enter stock symbol (e.g., AAPL, TSLA, GOOGL)"
                   className="w-full px-6 py-4 bg-gray-700 border border-gray-600 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200"
+                  autoComplete="off"
                 />
+                
+                {/* Autocomplete Dropdown */}
+                {showSuggestions && suggestions.length > 0 && (
+                  <div className="fixed top-auto left-auto right-auto mt-2 bg-gray-800 border border-gray-600 rounded-xl shadow-2xl z-[99999] max-h-60 overflow-y-auto" style={{
+                    position: 'absolute',
+                    top: '100%',
+                    left: 0,
+                    right: 0,
+                    zIndex: 99999
+                  }}>
+                    {suggestions.map((suggestion, index) => (
+                      <div
+                        key={`${suggestion.symbol}-${index}`}
+                        onClick={() => handleSuggestionSelect(suggestion)}
+                        className={`px-4 py-3 cursor-pointer transition-all duration-200 ${
+                          index === selectedSuggestionIndex
+                            ? 'bg-blue-600 text-white'
+                            : 'hover:bg-gray-700 text-gray-200'
+                        } ${index === 0 ? 'rounded-t-xl' : ''} ${
+                          index === suggestions.length - 1 ? 'rounded-b-xl' : 'border-b border-gray-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <div className="font-semibold text-white">
+                              {suggestion.symbol}
+                            </div>
+                            <div className="text-sm text-gray-400 truncate max-w-xs">
+                              {suggestion.name}
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="text-xs text-gray-500">
+                              {suggestion.type}
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {suggestion.region}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <button
                 onClick={handleAnalysis}
@@ -807,135 +1017,6 @@ const App = () => {
                     }
                   }}
                 />
-                <Line
-                  data={{
-                    labels: stockData.data.map(item => new Date(item.timestamp)),
-                    datasets: [
-                      {
-                        label: `${stockData.symbol} Close Price`,
-                        data: stockData.data.map(item => item.close),
-                        borderColor: UI_CONFIG.CHART.COLORS.CLOSE_PRICE,
-                        backgroundColor: UI_CONFIG.CHART.COLORS.CLOSE_PRICE_BG,
-                        borderWidth: 2,
-                        fill: true,
-                        tension: 0.1,
-                        pointRadius: 1,
-                        pointHoverRadius: 5,
-                      },
-                      {
-                        label: '50-day SMA',
-                        data: technicalIndicators?.sma50 ? 
-                          stockData.data.map((item, index) => {
-                            const smaPoint = technicalIndicators.sma50.find(
-                              sma => new Date(sma.timestamp).getTime() === new Date(item.timestamp).getTime()
-                            );
-                            return smaPoint ? smaPoint.value : null;
-                          }) : [],
-                        borderColor: UI_CONFIG.CHART.COLORS.SMA_50,
-                        backgroundColor: 'transparent',
-                        borderWidth: 2,
-                        fill: false,
-                        tension: 0.1,
-                        pointRadius: 0,
-                        pointHoverRadius: 4,
-                        borderDash: UI_CONFIG.CHART.DASH_PATTERNS.SMA_50,
-                      },
-                      {
-                        label: '200-day SMA',
-                        data: technicalIndicators?.sma200 ? 
-                          stockData.data.map((item, index) => {
-                            const smaPoint = technicalIndicators.sma200.find(
-                              sma => new Date(sma.timestamp).getTime() === new Date(item.timestamp).getTime()
-                            );
-                            return smaPoint ? smaPoint.value : null;
-                          }) : [],
-                        borderColor: UI_CONFIG.CHART.COLORS.SMA_200,
-                        backgroundColor: 'transparent',
-                        borderWidth: 2,
-                        fill: false,
-                        tension: 0.1,
-                        pointRadius: 0,
-                        pointHoverRadius: 4,
-                        borderDash: UI_CONFIG.CHART.DASH_PATTERNS.SMA_200,
-                      },
-                    ],
-                  }}
-                  options={{
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                      legend: {
-                        position: 'top',
-                        labels: {
-                          color: UI_CONFIG.CHART.COLORS.TEXT,
-                          font: {
-                            size: 12,
-                          },
-                        },
-                      },
-                      title: {
-                        display: false,
-                      },
-                      tooltip: {
-                        mode: 'index',
-                        intersect: false,
-                        backgroundColor: 'rgba(17, 24, 39, 0.95)',
-                        titleColor: 'rgb(243, 244, 246)',
-                        bodyColor: 'rgb(209, 213, 219)',
-                        borderColor: 'rgb(75, 85, 99)',
-                        borderWidth: 1,
-                        callbacks: {
-                          label: function(context) {
-                            const label = context.dataset.label || '';
-                            const value = context.parsed.y;
-                            return `${label}: ${value ? formatPrice(value, stockData.symbol) : 'N/A'}`;
-                          },
-                          title: function(context) {
-                            return new Date(context[0].parsed.x).toLocaleDateString('en-US', {
-                              weekday: 'short',
-                              year: 'numeric',
-                              month: 'short',
-                              day: 'numeric'
-                            });
-                          },
-                        },
-                      },
-                    },
-                    interaction: {
-                      mode: 'index',
-                      intersect: false,
-                    },
-                    scales: {
-                      x: {
-                        type: 'time',
-                        time: {
-                          unit: 'day',
-                          displayFormats: {
-                            day: 'MMM dd'
-                          }
-                        },
-                        grid: {
-                          color: UI_CONFIG.CHART.COLORS.GRID,
-                        },
-                        ticks: {
-                          color: UI_CONFIG.CHART.COLORS.TEXT,
-                          maxTicksLimit: 10,
-                        },
-                      },
-                      y: {
-                        grid: {
-                          color: UI_CONFIG.CHART.COLORS.GRID,
-                        },
-                        ticks: {
-                          color: UI_CONFIG.CHART.COLORS.TEXT,
-                          callback: function(value) {
-                            return formatPrice(value, stockData.symbol);
-                          },
-                        },
-                      },
-                    },
-                  }}
-                />
               </div>
               <div className="mt-4 text-sm text-gray-400">
                 <p className="flex items-center gap-4 flex-wrap">
@@ -955,7 +1036,6 @@ const App = () => {
               </div>
             </div>
           )}
-
 
           {/* Main Dashboard Content */}
           {!stockData && !error && (
