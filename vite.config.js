@@ -10,6 +10,24 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    sourcemap: true
+    sourcemap: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // Separate React and React DOM into their own chunk
+          'react-vendor': ['react', 'react-dom'],
+          
+          // Chart.js is large, put it in its own chunk
+          'chart-vendor': ['chart.js', 'react-chartjs-2', 'chartjs-adapter-date-fns'],
+          
+          // Firebase dependencies in separate chunk
+          'firebase-vendor': ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+          
+          // Other utilities
+          'utils': ['date-fns']
+        }
+      }
+    },
+    chunkSizeWarningLimit: 1000
   }
 })

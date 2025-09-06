@@ -423,7 +423,7 @@ const App = () => {
       // Format Indian rupees with Indian numbering system (lakhs, crores)
       return `₹${parseFloat(price).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
     }
-    return `$${parseFloat(price).toFixed(2)}`;
+    return `${parseFloat(price).toFixed(2)}`;
   };
 
   // Helper function to convert basic markdown to JSX
@@ -677,6 +677,136 @@ const App = () => {
             <div className="bg-gray-800/80 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-8 shadow-2xl mb-8">
               <h3 className="text-xl font-semibold text-white mb-6">Price Chart with Moving Averages - {stockData.symbol}</h3>
               <div className="h-96 relative">
+                <Line
+                  data={{
+                    labels: stockData.data.map(item => new Date(item.timestamp)),
+                    datasets: [
+                      {
+                        label: `${stockData.symbol} Close Price`,
+                        data: stockData.data.map(item => item.close),
+                        borderColor: UI_CONFIG.CHART.COLORS.CLOSE_PRICE,
+                        backgroundColor: UI_CONFIG.CHART.COLORS.CLOSE_PRICE_BG,
+                        borderWidth: 2,
+                        fill: true,
+                        tension: 0.1,
+                        pointRadius: 1,
+                        pointHoverRadius: 5,
+                      },
+                      ...(technicalIndicators?.sma50 ? [{
+                        label: '50-day SMA',
+                        data: stockData.data.map((item) => {
+                          const smaPoint = technicalIndicators.sma50.find(
+                            sma => new Date(sma.timestamp).getTime() === new Date(item.timestamp).getTime()
+                          );
+                          return smaPoint ? smaPoint.value : null;
+                        }),
+                        borderColor: UI_CONFIG.CHART.COLORS.SMA_50,
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        fill: false,
+                        tension: 0.1,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        borderDash: UI_CONFIG.CHART.DASH_PATTERNS.SMA_50,
+                      }] : []),
+                      ...(technicalIndicators?.sma200 ? [{
+                        label: '200-day SMA',
+                        data: stockData.data.map((item) => {
+                          const smaPoint = technicalIndicators.sma200.find(
+                            sma => new Date(sma.timestamp).getTime() === new Date(item.timestamp).getTime()
+                          );
+                          return smaPoint ? smaPoint.value : null;
+                        }),
+                        borderColor: UI_CONFIG.CHART.COLORS.SMA_200,
+                        backgroundColor: 'transparent',
+                        borderWidth: 2,
+                        fill: false,
+                        tension: 0.1,
+                        pointRadius: 0,
+                        pointHoverRadius: 4,
+                        borderDash: UI_CONFIG.CHART.DASH_PATTERNS.SMA_200,
+                      }] : []),
+                    ]
+                  }}
+                  options={{
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                      legend: {
+                        position: 'top',
+                        labels: {
+                          color: UI_CONFIG.CHART.COLORS.TEXT,
+                          font: {
+                            size: 12,
+                            family: 'Inter, sans-serif'
+                          }
+                        }
+                      },
+                      tooltip: {
+                        backgroundColor: 'rgba(0, 0, 0, 0.8)',
+                        titleColor: 'white',
+                        bodyColor: 'white',
+                        borderColor: UI_CONFIG.CHART.COLORS.CLOSE_PRICE,
+                        borderWidth: 1,
+                        displayColors: true,
+                        callbacks: {
+                          label: function(context) {
+                            const label = context.dataset.label || '';
+                            const value = context.parsed.y;
+                            return `${label}: ${value ? formatPrice(value, stockData.symbol) : 'N/A'}`;
+                          }
+                        }
+                      }
+                    },
+                    scales: {
+                      x: {
+                        type: 'time',
+                        time: {
+                          unit: 'day',
+                          displayFormats: {
+                            day: 'MMM dd'
+                          }
+                        },
+                        grid: {
+                          color: UI_CONFIG.CHART.COLORS.GRID,
+                          lineWidth: 1
+                        },
+                        ticks: {
+                          color: UI_CONFIG.CHART.COLORS.TEXT,
+                          font: {
+                            size: 11,
+                            family: 'Inter, sans-serif'
+                          }
+                        }
+                      },
+                      y: {
+                        grid: {
+                          color: UI_CONFIG.CHART.COLORS.GRID,
+                          lineWidth: 1
+                        },
+                        ticks: {
+                          color: UI_CONFIG.CHART.COLORS.TEXT,
+                          font: {
+                            size: 11,
+                            family: 'Inter, sans-serif'
+                          },
+                          callback: function(value) {
+                            return formatPrice(value, stockData.symbol);
+                          }
+                        }
+                      }
+                    },
+                    interaction: {
+                      mode: 'index',
+                      intersect: false,
+                    },
+                    elements: {
+                      line: {
+                        tension: 0.1
+                      }
+                    }
+                  }}
+                />
                 <Line
                   data={{
                     labels: stockData.data.map(item => new Date(item.timestamp)),
