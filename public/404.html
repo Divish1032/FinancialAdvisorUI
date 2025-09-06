@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Page Not Found - Stock Advisor</title>
+    <meta name="description" content="The page you're looking for doesn't exist. Return to Stock Advisor for AI-powered stock market analysis.">
+    
+    <style media="screen">
+      * { box-sizing: border-box; }
+      body { 
+        background: linear-gradient(135deg, #111827, #1f2937);
+        color: #fff;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        margin: 0; 
+        padding: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .container {
+        text-align: center;
+        max-width: 500px;
+        padding: 2rem;
+      }
+      .error-code {
+        font-size: 8rem;
+        font-weight: 700;
+        background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin: 0;
+        line-height: 1;
+      }
+      .error-title {
+        font-size: 2rem;
+        font-weight: 600;
+        margin: 1rem 0;
+        color: #f3f4f6;
+      }
+      .error-message {
+        font-size: 1.1rem;
+        color: #9ca3af;
+        margin: 1.5rem 0 2rem;
+        line-height: 1.6;
+      }
+      .home-button {
+        display: inline-block;
+        background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+        color: white;
+        text-decoration: none;
+        padding: 1rem 2rem;
+        border-radius: 0.75rem;
+        font-weight: 600;
+        transition: transform 0.2s, box-shadow 0.2s;
+        box-shadow: 0 4px 14px 0 rgba(59, 130, 246, 0.3);
+      }
+      .home-button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 25px 0 rgba(59, 130, 246, 0.4);
+      }
+      .features {
+        margin-top: 3rem;
+        padding-top: 2rem;
+        border-top: 1px solid #374151;
+      }
+      .feature-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-top: 1rem;
+        text-align: left;
+      }
+      .feature {
+        color: #9ca3af;
+        font-size: 0.9rem;
+      }
+      .feature strong {
+        color: #3b82f6;
+      }
+      @media (max-width: 600px) {
+        .error-code { font-size: 6rem; }
+        .error-title { font-size: 1.5rem; }
+        .container { padding: 1rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1 class="error-code">404</h1>
+      <h2 class="error-title">Page Not Found</h2>
+      <p class="error-message">
+        The page you're looking for doesn't exist. It might have been moved, deleted, or you entered the wrong URL.
+      </p>
+      
+      <a href="/" class="home-button">
+        Return to Stock Advisor
+      </a>
+      
+      <div class="features">
+        <p style="color: #9ca3af; margin-bottom: 1rem;">While you're here, discover what Stock Advisor offers:</p>
+        <div class="feature-list">
+          <div class="feature"><strong>AI Analysis:</strong> Gemini-powered investment recommendations</div>
+          <div class="feature"><strong>Technical Indicators:</strong> SMA, RSI, MACD calculations</div>
+          <div class="feature"><strong>Interactive Charts:</strong> Real-time price visualization</div>
+          <div class="feature"><strong>Smart Insights:</strong> Professional financial analysis</div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Optional: Auto-redirect after 10 seconds
+      setTimeout(() => {
+        if (confirm('Would you like to return to the Stock Advisor homepage?')) {
+          window.location.href = '/';
+        }
+      }, 10000);
+    </script>
+  </body>
+</html>

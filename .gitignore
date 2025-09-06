@@ -1,4 +1,176 @@
-node_modules
+# =============================================================================
+# STOCK ADVISOR - GITIGNORE
+# =============================================================================
+
+# =============================================================================
+# SENSITIVE FILES - NEVER COMMIT THESE!
+# =============================================================================
+# Environment variables containing API keys
 .env
-.env.example
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# =============================================================================
+# DEPENDENCIES
+# =============================================================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Lock files (optional - uncomment if you want to commit them)
 package-lock.json
+yarn.lock
+
+# =============================================================================
+# BUILD OUTPUTS & GENERATED FILES
+# =============================================================================
+# Vite build output
+dist/
+dist-ssr/
+
+# Other build outputs
+build/
+out/
+
+# =============================================================================
+# FIREBASE & DEPLOYMENT
+# =============================================================================
+# Firebase cache and deployment artifacts
+.firebase/
+.firebaserc.local
+
+# =============================================================================
+# DEVELOPMENT TOOLS & EDITORS
+# =============================================================================
+# Claude Code settings (user-specific)
+.claude/
+
+# VS Code settings (optional - keep if team wants shared settings)
+.vscode/
+# Uncomment to keep VS Code settings:
+# !.vscode/settings.json
+# !.vscode/tasks.json
+# !.vscode/launch.json
+# !.vscode/extensions.json
+
+# Other editors
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# macOS
+.DS_Store
+.DS_Store?
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# =============================================================================
+# LOGS & RUNTIME DATA
+# =============================================================================
+# Log files
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Runtime data
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# =============================================================================
+# CACHE & TEMPORARY FILES
+# =============================================================================
+# npm cache
+.npm
+
+# ESLint cache
+.eslintcache
+
+# Parcel cache
+.cache
+.parcel-cache
+
+# Coverage directory
+coverage/
+*.lcov
+
+# nyc test coverage
+.nyc_output
+
+# =============================================================================
+# OPTIONAL FILES
+# =============================================================================
+# Dependency directories
+jspm_packages/
+
+# Optional REPL history
+.node_repl_history
+
+# Output of 'npm pack'
+*.tgz
+
+# Yarn Integrity file
+.yarn-integrity
+
+# dotenv environment variables file
+.env.backup
+
+# =============================================================================
+# LEGACY/BACKUP FILES
+# =============================================================================
+# Original single file (now using proper React structure)
+StockAdvisor.jsx
+
+# Backup files
+*.bak
+*.backup
+*.old
+*.orig
+*.tmp
+
+# =============================================================================
+# FRAMEWORK SPECIFIC (for future use)
+# =============================================================================
+# Next.js
+.next/
+
+# Nuxt.js
+.nuxt/
+
+# Storybook build outputs
+.storybook-out/
+
+# Temporary folders
+tmp/
+temp/
+
+# =============================================================================
+# SECURITY & KEYS (double-check these are never committed)
+# =============================================================================
+# Any files containing secrets
+*secret*
+*key*
+*token*
+*.pem
+*.p12
+*.key
+*.crt
+
+# But allow certain config files
+!tailwind.config.js
+!vite.config.js
+!postcss.config.js

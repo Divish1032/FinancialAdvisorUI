@@ -8,12 +8,13 @@
 // FIREBASE CONFIGURATION
 // =============================================================================
 export const FIREBASE_CONFIG = {
-  apiKey: process.env.VITE_FIREBASE_API_KEY || "your-firebase-api-key-here",
-  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || "your-project.firebaseapp.com",
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID || "your-project-id",
-  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || "your-project.appspot.com",
-  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "123456789",
-  appId: process.env.VITE_FIREBASE_APP_ID || "your-firebase-app-id"
+  // Use demo configuration if no environment variables are set
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "demo-api-key",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "demo-project.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "demo-project",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "demo-project.appspot.com",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "123456789",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:123456789:web:demo-app-id"
 };
 
 // =============================================================================
@@ -21,8 +22,8 @@ export const FIREBASE_CONFIG = {
 // =============================================================================
 // Stock Data API (Replace with your preferred stock data provider)
 export const STOCK_API = {
-  BASE_URL: process.env.VITE_STOCK_API_BASE_URL || "https://api.example.com",
-  API_KEY: process.env.VITE_STOCK_API_KEY || "your-stock-api-key-here",
+  BASE_URL: import.meta.env.VITE_STOCK_API_BASE_URL || "https://api.example.com",
+  API_KEY: import.meta.env.VITE_STOCK_API_KEY || "your-stock-api-key-here",
   ENDPOINTS: {
     STOCK_DATA: "/data",
     HISTORICAL: "/historical",
@@ -34,7 +35,7 @@ export const STOCK_API = {
 export const GEMINI_API = {
   BASE_URL: "https://generativelanguage.googleapis.com/v1beta/models",
   MODEL: "gemini-2.0-flash-exp",
-  API_KEY: process.env.VITE_GEMINI_API_KEY || "your-gemini-api-key-here",
+  API_KEY: import.meta.env.VITE_GEMINI_API_KEY || "your-gemini-api-key-here",
   ENDPOINT: "generateContent"
 };
 

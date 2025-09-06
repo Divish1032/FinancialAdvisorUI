@@ -48,13 +48,26 @@ const App = () => {
   const [aiRecommendation, setAiRecommendation] = useState(null);
   const [aiLoading, setAiLoading] = useState(false);
 
-  // Initialize Firebase
-  const app = initializeApp(window.__firebase_config);
-  const auth = getAuth(app);
-  const firestore = getFirestore(app);
+  // Initialize Firebase with error handling
+  let app, auth, firestore;
+  try {
+    app = initializeApp(window.__firebase_config);
+    auth = getAuth(app);
+    firestore = getFirestore(app);
+  } catch (error) {
+    console.warn('Firebase initialization failed:', error.message);
+    console.warn('The app will continue with limited functionality.');
+  }
 
   useEffect(() => {
     const handleAuth = async () => {
+      if (!auth) {
+        // Skip authentication if Firebase not initialized
+        setAuthLoading(false);
+        setUserId('demo-user');
+        return;
+      }
+
       try {
         if (window.__initial_auth_token) {
           await signInWithCustomToken(auth, window.__initial_auth_token);
@@ -62,18 +75,24 @@ const App = () => {
           await signInAnonymously(auth);
         }
       } catch (error) {
-        console.error('Authentication failed:', error);
+        console.warn('Authentication failed:', error.message);
+        console.warn('Continuing in demo mode...');
         setAuthLoading(false);
+        setUserId('demo-user');
       }
     };
 
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        setUserId(user.uid);
-        setAuthLoading(false);
-        // Firestore logic for watchlist will be added here later
-      }
-    });
+    let unsubscribe = () => {};
+    
+    if (auth) {
+      unsubscribe = onAuthStateChanged(auth, (user) => {
+        if (user) {
+          setUserId(user.uid);
+          setAuthLoading(false);
+          // Firestore logic for watchlist will be added here later
+        }
+      });
+    }
 
     handleAuth();
 
