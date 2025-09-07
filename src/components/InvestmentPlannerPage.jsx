@@ -132,6 +132,11 @@ const InvestmentPlannerPage = () => {
     setError(null);
     
     try {
+      // Check API key first
+      if (GEMINI_API.API_KEY.includes('your-gemini-api-key')) {
+        throw new Error('API_KEY_NOT_CONFIGURED');
+      }
+
       // Get user-friendly labels for the prompt
       const investmentAmount = formData.investmentAmount;
       const duration = durationOptions.find(d => d.value === formData.duration)?.label || formData.duration;
@@ -145,10 +150,8 @@ const InvestmentPlannerPage = () => {
       );
 
       // Construct the Gemini API Prompt
-      const apiPrompt = `
-You are an expert Financial Analyst AI specializing in technical analysis of stocks. Your task is to provide personalized investment recommendations based on the user's financial profile.
+      const apiPrompt = `You are an expert Financial Analyst AI. Provide personalized investment recommendations based on this user profile:
 
-Analyze the following user profile:
 - Investment Amount: ${investmentAmount}
 - Investment Horizon: ${duration}
 - Target Amount: ${targetAmount}
@@ -156,25 +159,28 @@ Analyze the following user profile:
 - Preferred Markets: ${markets.join(', ')}
 - Preferred Sectors: ${sectors.join(', ') || 'Any'}
 
-Based on this profile, provide 3 to 5 stock recommendations that align with the user's goals. For each recommendation, perform a technical analysis using current market data.
+CRITICAL: Your response must be ONLY a valid JSON object. No text before or after. No markdown formatting. No explanations.
 
-Your response MUST be a single, valid JSON object and nothing else. Do not include any explanatory text, introductions, or markdown formatting like \`\`\`json. The root of the object must be a key named "recommendations", which is an array of objects.
-
-Each object in the "recommendations" array MUST have the following structure and keys:
+Return exactly this structure:
 {
-  "stockSymbol": "string",
-  "companyName": "string",
-  "recommendation": "string",
-  "confidenceScore": number,
-  "technicalAnalysisSummary": "string",
-  "keyMetrics": {
-    "P/E Ratio": { "value": "string or number", "definition": "A simple one-sentence definition." },
-    "RSI (14)": { "value": "string or number", "definition": "A simple one-sentence definition." },
-    "MACD": { "value": "string", "definition": "A simple one-sentence definition." }
-  },
-  "disclaimer": "string"
+  "recommendations": [
+    {
+      "stockSymbol": "AAPL",
+      "companyName": "Apple Inc.",
+      "recommendation": "Buy",
+      "confidenceScore": 85,
+      "technicalAnalysisSummary": "Strong upward momentum with solid fundamentals and technical indicators showing bullish patterns.",
+      "keyMetrics": {
+        "P/E Ratio": { "value": "28.5", "definition": "Price-to-earnings ratio indicates valuation relative to earnings." },
+        "RSI (14)": { "value": "45.2", "definition": "Relative Strength Index measures momentum, values above 70 indicate overbought conditions." },
+        "MACD": { "value": "Bullish", "definition": "Moving Average Convergence Divergence shows trend direction and momentum changes." }
+      },
+      "disclaimer": "Past performance does not guarantee future results. Invest at your own risk."
+    }
+  ]
 }
-`;
+
+Provide 3-5 recommendations following this exact format.`;
 
       // Call Gemini API
       const apiUrl = `${GEMINI_API.BASE_URL}/${GEMINI_API.MODEL}:${GEMINI_API.ENDPOINT}?key=${GEMINI_API.API_KEY}`;
@@ -204,10 +210,37 @@ Each object in the "recommendations" array MUST have the following structure and
         throw new Error('No response received from Gemini API');
       }
 
+      console.log('Raw Gemini Response:', responseText);
+
+      // Clean up the response text - remove markdown formatting if present
+      let cleanedResponse = responseText.trim();
+      
+      // Remove code block formatting if present
+      if (cleanedResponse.startsWith('```json')) {
+        cleanedResponse = cleanedResponse.replace(/```json\s*/, '').replace(/```\s*$/, '');
+      } else if (cleanedResponse.startsWith('```')) {
+        cleanedResponse = cleanedResponse.replace(/```\s*/, '').replace(/```\s*$/, '');
+      }
+      
+      // Remove any leading/trailing whitespace again
+      cleanedResponse = cleanedResponse.trim();
+      
+      console.log('Cleaned Response for Parsing:', cleanedResponse);
+
       // Parse JSON response
-      const parsedResponse = JSON.parse(responseText);
+      let parsedResponse;
+      try {
+        parsedResponse = JSON.parse(cleanedResponse);
+      } catch (parseError) {
+        console.error('JSON Parse Error:', parseError);
+        console.error('Failed to parse response:', cleanedResponse);
+        throw new Error(`JSON parsing failed: ${parseError.message}`);
+      }
+      
+      console.log('Parsed Response:', parsedResponse);
       
       if (!parsedResponse.recommendations || !Array.isArray(parsedResponse.recommendations)) {
+        console.error('Invalid response structure:', parsedResponse);
         throw new Error('Invalid response format: recommendations array not found');
       }
 
@@ -217,11 +250,17 @@ Each object in the "recommendations" array MUST have the following structure and
     } catch (err) {
       console.error('Investment advice error:', err);
       
-      // Handle specific API key errors
-      if (GEMINI_API.API_KEY.includes('your-gemini-api-key')) {
-        setError('Gemini API key not configured. Please add your API key to the environment variables.');
+      // Handle specific error types
+      if (err.message === 'API_KEY_NOT_CONFIGURED') {
+        setError('Gemini API key not configured. Please add your VITE_GEMINI_API_KEY to your environment variables (.env file) and restart the development server.');
       } else if (err.message.includes('JSON')) {
-        setError('Unable to process AI response. Please try again.');
+        setError('Unable to process AI response. The AI returned an invalid format. Please try again.');
+      } else if (err.message.includes('403') || err.message.includes('401')) {
+        setError('Invalid API key or access denied. Please check your Gemini API key configuration.');
+      } else if (err.message.includes('429')) {
+        setError('Rate limit exceeded. Please wait a moment and try again.');
+      } else if (err.message.includes('500') || err.message.includes('503')) {
+        setError('Gemini API is temporarily unavailable. Please try again later.');
       } else {
         setError(`Failed to get investment advice: ${err.message}`);
       }
